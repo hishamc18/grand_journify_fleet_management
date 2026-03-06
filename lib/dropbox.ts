@@ -1,6 +1,6 @@
-const TOKEN_URL  = 'https://api.dropbox.com/oauth2/token';
-const UPLOAD_URL = 'https://content.dropboxapi.com/2/files/upload';
-const SHARE_URL  = 'https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings';
+const TOKEN_URL    = 'https://api.dropbox.com/oauth2/token';
+const UPLOAD_URL   = 'https://content.dropboxapi.com/2/files/upload';
+const SHARE_URL    = 'https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings';
 const GET_LINK_URL = 'https://api.dropboxapi.com/2/sharing/list_shared_links';
 
 async function getAccessToken(): Promise<string> {
@@ -20,7 +20,6 @@ async function getAccessToken(): Promise<string> {
 }
 
 function toDirectUrl(sharedUrl: string): string {
-  // Convert shared link to direct viewable image URL
   return sharedUrl
     .replace('www.dropbox.com', 'dl.dropboxusercontent.com')
     .replace('?dl=0', '');
@@ -33,7 +32,7 @@ export async function uploadToDropbox(
   const accessToken = await getAccessToken();
   const path = `/grandjourney/reports/${filename}`;
 
-  // Upload
+  // Upload — cast Buffer to Uint8Array for BodyInit compatibility
   const uploadRes = await fetch(UPLOAD_URL, {
     method:  'POST',
     headers: {
@@ -41,12 +40,12 @@ export async function uploadToDropbox(
       'Content-Type':    'application/octet-stream',
       'Dropbox-API-Arg': JSON.stringify({
         path,
-        mode:        'overwrite',
-        autorename:  false,
-        mute:        true,
+        mode:       'overwrite',
+        autorename: false,
+        mute:       true,
       }),
     },
-    body: buffer,
+    body: new Uint8Array(buffer),
   });
   if (!uploadRes.ok) {
     const err = await uploadRes.text();
