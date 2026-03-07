@@ -3,10 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { format } from 'date-fns';
 import { X, Search, ChevronRight, Loader2, History, Pencil, Calendar, Car, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import ReportForm from './ReportForm';
-import { cache } from '@/lib/userCache';
 
 interface CarRef { _id: string; vehicleNumber: string; vehicleName: string; }
 interface Report {
@@ -15,76 +12,44 @@ interface Report {
   collectedOnline: number; cashCollected: number;
   cng: number; toll: number; petrol: number; advance: number;
   balance: number; gpay: number; cash: number; difference: number;
+  canEdit?: boolean;
 }
 interface Props { driverName: string; driverId: string; onClose: () => void; }
 
 export default function ReportHistory({ driverName, driverId, onClose }: Props) {
-  const [reports, setReports]     = useState<Report[]>([]);
-  const [loading, setLoading]     = useState(true);
+  const [reports,     setReports]     = useState<Report[]>([]);
+  const [loading,     setLoading]     = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore]     = useState(false);
-  const [page, setPage]           = useState(1);
-  const [search, setSearch]       = useState('');
-  const [selected, setSelected]   = useState<Report | null>(null);
-  const [editing, setEditing]     = useState(false);
+  const [hasMore,     setHasMore]     = useState(false);
+  const [page,        setPage]        = useState(1);
+  const [search,      setSearch]      = useState('');
+  const [selected,    setSelected]    = useState<Report | null>(null);
+  const [editing,     setEditing]     = useState(false);
 
   const fetchPage = useCallback(async (pageNum: number, append = false) => {
-    // Check cache first
-    const cached = cache.getHistoryPage(pageNum);
-    if (cached) {
-      setReports((prev) => append ? [...prev, ...(cached.reports as Report[])] : cached.reports as Report[]);
-      setHasMore(cached.hasMore);
-      setLoading(false);
-      setLoadingMore(false);
-
-      // Prefetch next page in background
-      if (cached.hasMore) prefetchPage(pageNum + 1);
-      return;
-    }
-
     try {
-      const res = await fetch(`/api/user/report/history?page=${pageNum}`);
+      const res  = await fetch(`/api/user/report/history?page=${pageNum}`, { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) return;
-
       const newReports = data.reports || [];
-      cache.setHistoryPage(pageNum, newReports, data.hasMore);
-
       setReports((prev) => append ? [...prev, ...newReports] : newReports);
       setHasMore(data.hasMore);
-
-      // Prefetch next page silently
-      if (data.hasMore) prefetchPage(pageNum + 1);
     } finally {
       setLoading(false);
       setLoadingMore(false);
     }
   }, []);
 
-  // Silent background prefetch
-  const prefetchPage = (pageNum: number) => {
-    if (cache.getHistoryPage(pageNum)) return; // already cached
-    fetch(`/api/user/report/history?page=${pageNum}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.reports) {
-          cache.setHistoryPage(pageNum, data.reports, data.hasMore);
-        }
-      })
-      .catch(() => {});
-  };
-
   useEffect(() => { fetchPage(1); }, [fetchPage]);
 
   const handleLoadMore = () => {
-    const nextPage = page + 1;
-    setPage(nextPage);
+    const next = page + 1;
+    setPage(next);
     setLoadingMore(true);
-    fetchPage(nextPage, true);
+    fetchPage(next, true);
   };
 
   const handleEditSuccess = () => {
-    cache.invalidateHistory();
     setEditing(false);
     setSelected(null);
     setPage(1);
@@ -132,10 +97,12 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
               <p className="text-slate-400 text-xs">{selected.car?.vehicleNumber} — {selected.car?.vehicleName}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={() => setEditing(true)}
-                className="bg-blue-600 hover:bg-blue-700 h-8 text-xs gap-1.5">
-                <Pencil className="w-3 h-3" /> Edit
-              </Button>
+              {selected.canEdit && (
+                <button onClick={() => setEditing(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors">
+                  <Pencil className="w-3 h-3" /> Edit
+                </button>
+              )}
               <button onClick={() => setSelected(null)}
                 className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
                 <X className="w-4 h-4" />
@@ -144,12 +111,12 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
           </div>
           <div className="p-4 space-y-3">
             <DetailSection title="Trip">
-              <DetailRow label="Total KM"  value={`${selected.totalKm} km`} />
+              <DetailRow label="Total KM" value={`${selected.totalKm} km`} />
               <DetailRow label="Earnings"  value={`₹${selected.earnings}`} />
             </DetailSection>
             <DetailSection title="Collections">
-              <DetailRow label="Online"        value={`₹${selected.collectedOnline}`} />
-              <DetailRow label="Offline"       value={`₹${selected.offline}`} />
+              <DetailRow label="Online"         value={`₹${selected.collectedOnline}`} />
+              <DetailRow label="Offline"        value={`₹${selected.offline}`} />
               <DetailRow label="Cash Collected" value={`₹${selected.cashCollected}`} highlight />
             </DetailSection>
             <DetailSection title="Expenses">
@@ -188,9 +155,13 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
         <div className="px-4 py-3 border-b border-slate-800 flex-shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <Input placeholder="Search by date..." value={search}
+            <input
+              placeholder="Search by date..."
+              value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-9 text-sm bg-slate-800 border-slate-700 text-white placeholder:text-slate-500" />
+              style={{ fontSize: 16 }}
+              className="w-full pl-8 h-9 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
           </div>
         </div>
 
@@ -215,9 +186,7 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
                         <Calendar className="w-4 h-4 text-blue-400" />
                       </div>
                       <div>
-                        <p className="text-white text-sm font-medium">
-                          {format(new Date(r.date), 'dd MMM yyyy')}
-                        </p>
+                        <p className="text-white text-sm font-medium">{format(new Date(r.date), 'dd MMM yyyy')}</p>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <Car className="w-3 h-3 text-slate-500" />
                           <p className="text-slate-400 text-xs">{r.car?.vehicleNumber}</p>
@@ -228,7 +197,7 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="text-right">
-                        <p className="text-green-400 text-sm font-semibold">₹{r.balance}</p>
+                        <p className={`text-sm font-semibold ${r.balance >= 0 ? 'text-green-400' : 'text-red-400'}`}>₹{r.balance}</p>
                         <p className="text-slate-500 text-xs">balance</p>
                       </div>
                       <ChevronRight className="w-4 h-4 text-slate-600" />
@@ -236,20 +205,14 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
                   </button>
                 ))}
               </div>
-
-              {/* Load More */}
               {hasMore && !search && (
                 <div className="p-4">
-                  <Button
-                    variant="ghost"
-                    onClick={handleLoadMore}
-                    disabled={loadingMore}
-                    className="w-full h-9 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-700 text-sm gap-2"
-                  >
+                  <button onClick={handleLoadMore} disabled={loadingMore}
+                    className="w-full h-9 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
                     {loadingMore
                       ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Loading...</>
                       : <><Plus className="w-3.5 h-3.5" />Load more reports</>}
-                  </Button>
+                  </button>
                 </div>
               )}
             </>
@@ -258,7 +221,7 @@ export default function ReportHistory({ driverName, driverId, onClose }: Props) 
 
         <div className="px-4 py-2 border-t border-slate-800 flex-shrink-0">
           <p className="text-xs text-slate-500 text-center">
-            {filtered.length} report{filtered.length !== 1 ? 's' : ''} {hasMore && !search ? '(more available)' : ''}
+            {filtered.length} report{filtered.length !== 1 ? 's' : ''}{hasMore && !search ? ' (more available)' : ''}
           </p>
         </div>
       </div>
@@ -276,8 +239,7 @@ function DetailSection({ title, children }: { title: string; children: React.Rea
 }
 
 function DetailRow({ label, value, highlight, valueColor }: {
-  label: string; value: string; highlight?: boolean;
-  valueColor?: 'green' | 'red' | 'blue';
+  label: string; value: string; highlight?: boolean; valueColor?: 'green' | 'red' | 'blue';
 }) {
   const color = valueColor === 'green' ? 'text-green-400'
     : valueColor === 'red'   ? 'text-red-400'
