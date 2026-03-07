@@ -5,43 +5,29 @@ import UserSelect from '@/components/users/UserSelect';
 import PasswordForm from '@/components/users/PasswordForm';
 import ReportForm from '@/components/users/ReportForm';
 import { Loader2 } from 'lucide-react';
-import { cache } from '@/lib/userCache';
 import { toast } from 'sonner';
 
-const sessionPromise = fetch('/api/user/session').then((r) => r.json()).catch(() => ({ user: null }));
-const carsPromise    = fetch('/api/user/cars').then((r) => r.json()).catch(() => ({ cars: [] }));
-
 export default function UserPage() {
-  const [selectedUser, setSelectedUser] = useState<{ id: string; name: string } | null>(
-    cache.getSession() ? { id: cache.getSession()!.userId, name: cache.getSession()!.name } : null
-  );
+  const [selectedUser,    setSelectedUser]    = useState<{ id: string; name: string } | null>(null);
   const [verified,        setVerified]        = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    Promise.all([sessionPromise, carsPromise]).then(([sessionData, carsData]) => {
-      if (carsData.cars?.length) cache.setCars(carsData.cars);
-
-      if (sessionData.deleted) {
-        cache.clearSession();
-        setSelectedUser(null);
-        setVerified(false);
-        toast.error('Your account has been removed. Please contact admin.');
-      } else if (sessionData.user) {
-        cache.setSession({ userId: sessionData.user.userId, name: sessionData.user.name });
-        setSelectedUser({ id: sessionData.user.userId, name: sessionData.user.name });
-        setVerified(true);
-      } else {
-        cache.clearSession();
-        setSelectedUser(null);
-        setVerified(false);
-      }
-      setCheckingSession(false);
-    });
+    fetch('/api/user/session', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.deleted) {
+          toast.error('Your account has been removed. Please contact admin.');
+        } else if (data.user) {
+          setSelectedUser({ id: data.user.userId, name: data.user.name });
+          setVerified(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setCheckingSession(false));
   }, []);
 
   const handleLogout = async () => {
-    cache.clearSession();
     await fetch('/api/user/verify', { method: 'DELETE' });
     setVerified(false);
     setSelectedUser(null);
@@ -57,7 +43,6 @@ export default function UserPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Top brand bar */}
       <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-2.5 shadow-sm">
         <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
           <span className="text-white text-sm font-bold">G</span>
@@ -87,10 +72,7 @@ export default function UserPage() {
             <PasswordForm
               userId={selectedUser.id}
               userName={selectedUser.name}
-              onSuccess={() => {
-                cache.setSession({ userId: selectedUser.id, name: selectedUser.name });
-                setVerified(true);
-              }}
+              onSuccess={() => setVerified(true)}
               onBack={() => setSelectedUser(null)}
             />
           ) : (

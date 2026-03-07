@@ -1,9 +1,7 @@
 'use client';
-
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, ArrowLeft, LogOut, Loader2, Calendar } from 'lucide-react';
-import { cache } from '@/lib/userCache';
 
 function SuccessContent() {
   const router       = useRouter();
@@ -13,20 +11,7 @@ function SuccessContent() {
 
   useEffect(() => { if (!date) router.replace('/user'); }, [date, router]);
 
-  const handleNewReport = async () => {
-    setChecking(true);
-    try {
-      const session = cache.getSession();
-      if (session) { router.push('/user'); return; }
-      const res  = await fetch('/api/user/session');
-      const data = await res.json();
-      if (data.user) { cache.setSession({ userId: data.user.userId, name: data.user.name }); router.push('/user'); }
-      else { cache.clearSession(); router.replace('/user'); }
-    } finally { setChecking(false); }
-  };
-
   const handleLogout = async () => {
-    cache.clearSession();
     await fetch('/api/user/verify', { method: 'DELETE' });
     router.replace('/user');
   };
@@ -50,16 +35,22 @@ function SuccessContent() {
           </div>
         </div>
 
-        {/* Actions */}
-        <button onClick={handleNewReport} disabled={checking}
-          className="w-full h-14 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-blue-300 text-white font-bold text-base rounded-2xl shadow-md shadow-blue-100 transition-all flex items-center justify-center gap-2">
+        {/* Go back — stays logged in, returns to report form */}
+        <button
+          onClick={() => router.push('/user')}
+          disabled={checking}
+          className="w-full h-14 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-blue-300 text-white font-bold text-base rounded-2xl shadow-md shadow-blue-100 transition-all flex items-center justify-center gap-2"
+        >
           {checking
-            ? <><Loader2 className="w-5 h-5 animate-spin" />Checking...</>
+            ? <><Loader2 className="w-5 h-5 animate-spin" />Loading...</>
             : <><ArrowLeft className="w-5 h-5" />Go Back</>}
         </button>
 
-        <button onClick={handleLogout}
-          className="w-full h-14 bg-white hover:bg-slate-50 text-slate-600 hover:text-red-500 font-bold text-base rounded-2xl border border-slate-200 shadow-sm transition-all flex items-center justify-center gap-2">
+        {/* Logout */}
+        <button
+          onClick={handleLogout}
+          className="w-full h-14 bg-white hover:bg-slate-50 text-slate-600 hover:text-red-500 font-bold text-base rounded-2xl border border-slate-200 shadow-sm transition-all flex items-center justify-center gap-2"
+        >
           <LogOut className="w-5 h-5" /> Logout
         </button>
       </div>
@@ -68,17 +59,37 @@ function SuccessContent() {
 }
 
 export default function SuccessPage() {
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    await fetch('/api/user/verify', { method: 'DELETE' });
+    router.replace('/user');
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Brand bar */}
-      <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-2.5 shadow-sm">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
-          <span className="text-white text-sm font-bold">G</span>
+      {/* Brand bar with back + logout */}
+      <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm">
+        <button
+          onClick={() => router.push('/user')}
+          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <span className="text-white text-xs font-bold">G</span>
+          </div>
+          <p className="text-slate-800 font-bold text-sm">GrandJournify</p>
         </div>
-        <div>
-          <p className="text-slate-800 font-bold text-sm leading-tight">GrandJournify</p>
-          <p className="text-blue-500 text-xs">Driver Portal</p>
-        </div>
+
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 hover:bg-red-50 hover:text-red-500 transition-colors text-xs font-semibold border border-slate-200"
+        >
+          <LogOut className="w-3.5 h-3.5" /> Logout
+        </button>
       </div>
 
       <Suspense fallback={

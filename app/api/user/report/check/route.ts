@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
 
     const { payload } = await jwtVerify(token, JWT_SECRET);
     const driverId = payload.userId as string;
+
     const date = request.nextUrl.searchParams.get('date');
     if (!date) return NextResponse.json({ exists: false });
 
@@ -22,17 +23,17 @@ export async function GET(request: NextRequest) {
     const start = new Date(date); start.setHours(0, 0, 0, 0);
     const end   = new Date(date); end.setHours(23, 59, 59, 999);
 
-    // exists() is faster than findOne — no document hydration
     const exists = await Report.exists({
       driver: driverId,
       date: { $gte: start, $lte: end },
     });
 
+    // no-store — must never be cached; a submit between two checks must be visible immediately
     return NextResponse.json(
       { exists: !!exists },
-      { headers: { 'Cache-Control': 'private, max-age=60' } }
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {
-    return NextResponse.json({ exists: false });
+    return NextResponse.json({ exists: false }, { headers: { 'Cache-Control': 'no-store' } });
   }
 }
